@@ -1,0 +1,90 @@
+{
+ "built": "2026-11-30",
+ "source": "AWS Price List bulk API (pricing.us-east-1.amazonaws.com), public on-demand and standard Reserved Instance list prices in USD",
+ "regions": {
+  "ap-south-1": {
+   "name": "Asia Pacific (Mumbai)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-ap-south-1.json"
+  },
+  "ap-southeast-1": {
+   "name": "Asia Pacific (Singapore)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-ap-southeast-1.json"
+  },
+  "eu-central-1": {
+   "name": "Europe (Frankfurt)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-eu-central-1.json"
+  },
+  "eu-west-1": {
+   "name": "Europe (Ireland)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-eu-west-1.json"
+  },
+  "us-east-1": {
+   "name": "US East (N. Virginia)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-us-east-1.json"
+  },
+  "us-east-2": {
+   "name": "US East (Ohio)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-us-east-2.json"
+  },
+  "us-west-2": {
+   "name": "US West (Oregon)",
+   "published": {
+    "EC2": "2026-11-24",
+    "RDS": "2026-11-27",
+    "DataTransfer": "2026-11-19",
+    "S3": "2026-11-29",
+    "ELB": "2026-11-25",
+    "VPC": "2026-11-29"
+   },
+   "file": "data/aws-prices-us-west-2.json"
+  }
+ }
+}
