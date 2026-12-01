@@ -7,9 +7,10 @@ res=[]
 def check(name,cond,detail=''):
     res.append((name,bool(cond),detail)); print(('PASS' if cond else 'FAIL'),name,detail if not cond else '')
 
-WIDTHS=[320,360,375,390,412,480,600,768,820,834,900,1000,1001,1024,1100,1280,1440]
+import os as _os
+WIDTHS=[int(x) for x in _os.environ.get('WIDTHS','').split(',') if x] or [320,360,375,390,412,480,600,768,820,834,900,1000,1001,1024,1100,1280,1440]  # set WIDTHS=320,360 to run a subset
 FULL_PAGES=['index.html','tools.html','blog.html','games.html']
-OTHER_PAGES=['about.html','experience.html','projects.html','contact.html','resume.html','word-game.html','typing-game.html','snake-game.html','game.html','blog/postgresql-p95-latency-playbook.html']
+OTHER_PAGES=['career-quiz.html','about.html','experience.html','projects.html','contact.html','resume.html','word-game.html','typing-game.html','snake-game.html','game.html','blog/postgresql-p95-latency-playbook.html']
 OTHER_WIDTHS=[320,375,412,768,820,1024,1440]
 
 NAV_JS='''(()=>{const vw=innerWidth,c=document.querySelector(".nav-container");

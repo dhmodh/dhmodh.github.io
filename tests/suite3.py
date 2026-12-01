@@ -167,7 +167,7 @@ async def main():
         hrefs=await page.evaluate('[...document.querySelectorAll(".gx-game")].map(a=>a.getAttribute("href"))')
         check('hub: every card links to an existing page',all(os.path.exists(os.path.join(ROOT,h)) for h in hrefs),hrefs)
         check('hub: shows personal bests from storage',('Best' in await page.inner_text('[data-best="snake"]')) and ('WPM' in await page.inner_text('[data-best="typing"]')))
-        check('hub: badges render, earned ones highlighted',await page.locator('.gx-badge').count()==7 and await page.locator('.gx-badge.on').count()>=2)
+        check('hub: badges render, earned ones highlighted',await page.locator('.gx-badge').count()==8 and await page.locator('.gx-badge.on').count()>=2)
         check('hub: badge counter text','unlocked' in await page.inner_text('#gxBadgeCount'))
         page.once('dialog',lambda d: asyncio.ensure_future(d.accept()))
         await page.click('#gxReset'); await page.wait_for_timeout(300)

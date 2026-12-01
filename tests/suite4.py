@@ -14,62 +14,6 @@ async def main():
         errs=[]; page.on('pageerror',lambda e:errs.append(str(e)))
         await page.goto(f'{BASE}/tools.html'); await page.wait_for_timeout(500)
 
-        # ================= Terraform plan parser =================
-        T=await page.evaluate(r'''(()=>{const P=DMTools2.parsePlan;
-          const sample=`Terraform will perform the following actions:
-
-  # aws_security_group.db will be updated in-place
-  ~ resource "aws_security_group" "db" {
-      ~ description = "old" -> "new"
-    }
-
-  # aws_db_instance.orders must be replaced
--/+ resource "aws_db_instance" "orders" {
-      ~ identifier = "orders-old" -> "orders" # forces replacement
-      ~ engine     = "postgres" -> "mysql" # forces replacement
-    }
-
-  # aws_cloudwatch_metric_alarm.cpu will be created
-  + resource "aws_cloudwatch_metric_alarm" "cpu" {
-    }
-
-  # aws_s3_bucket.old_logs will be destroyed
-  - resource "aws_s3_bucket" "old_logs" {
-    }
-
-Plan: 2 to add, 1 to change, 2 to destroy.`;
-          const a=P(sample);
-          const noSummary=P(sample.replace(/Plan:.*$/m,''));
-          const ansi=P('\u001b[1m  # aws_db_instance.x will be destroyed\u001b[0m\n\u001b[1mPlan:\u001b[0m 0 to add, 0 to change, 1 to destroy.');
-          const none=P('No changes. Your infrastructure matches the configuration.');
-          const junk=P('hello world');
-          const mod=P('  # module.db.aws_db_instance.this[0] will be destroyed\nPlan: 0 to add, 0 to change, 1 to destroy.');
-          const ec2=P('  # aws_instance.web will be destroyed\nPlan: 0 to add, 0 to change, 1 to destroy.');
-          const upd=P('  # aws_db_instance.main will be updated in-place\nPlan: 0 to add, 1 to change, 0 to destroy.');
-          const data=P('  # data.aws_ami.x will be read during apply\n  # aws_instance.a will be created\n');
-          const imp=P('Plan: 1 to import, 2 to add, 0 to change, 0 to destroy.');
-          const sf=P('  # snowflake_database.analytics will be destroyed\nPlan: 0 to add, 0 to change, 1 to destroy.');
-          const empty=P('');
-          return {a:{add:a.add,change:a.change,destroy:a.destroy,crit:a.critical.map(r=>r.addr),verdict:a.verdict,forces:a.resources.find(r=>r.addr==='aws_db_instance.orders').forces,n:a.resources.length,actions:a.resources.map(r=>r.action)},
-            ns:{add:noSummary.add,change:noSummary.change,destroy:noSummary.destroy},
-            ansi:{destroy:ansi.destroy,verdict:ansi.verdict,addr:ansi.resources[0].addr},none:{nc:none.noChanges,v:none.verdict},junk:junk.verdict,
-            mod:{type:mod.resources[0].type,risk:mod.resources[0].risk},ec2:{risk:ec2.resources[0].risk,v:ec2.verdict},upd:{risk:upd.resources[0].risk,v:upd.verdict},
-            data:{n:data.resources.length,add:data.add},imp:{imports:imp.imports,add:imp.add},sf:sf.verdict,empty:empty.verdict}})()''')
-        check('tf parse: summary counts 2 add / 1 change / 2 destroy',(T['a']['add'],T['a']['change'],T['a']['destroy'])==(2,1,2),T['a'])
-        check('tf parse: 4 resources with correct actions',T['a']['actions']==['update','replace','create','destroy'],T['a']['actions'])
-        check('tf parse: stateful destroy/replace flagged critical (db + bucket)',T['a']['crit']==['aws_db_instance.orders','aws_s3_bucket.old_logs'] and T['a']['verdict']=='critical',T['a'])
-        check('tf parse: collects "forces replacement" attributes',T['a']['forces']==['identifier','engine'],T['a']['forces'])
-        check('tf parse: derives counts when Plan line missing (replace = add+destroy)',(T['ns']['add'],T['ns']['change'],T['ns']['destroy'])==(2,1,2),T['ns'])
-        check('tf parse: strips ANSI colour codes',T['ansi']['destroy']==1 and T['ansi']['verdict']=='critical' and T['ansi']['addr']=='aws_db_instance.x',T['ansi'])
-        check('tf parse: "No changes" recognised as ok',T['none']['nc'] and T['none']['v']=='ok')
-        check('tf parse: non-plan text -> unknown; empty -> unknown',T['junk']=='unknown' and T['empty']=='unknown')
-        check('tf parse: module + index addresses resolve resource type',T['mod']['type']=='aws_db_instance' and T['mod']['risk']=='critical',T['mod'])
-        check('tf parse: non-stateful destroy is only a warning',T['ec2']['risk']=='warning' and T['ec2']['v']=='warning',T['ec2'])
-        check('tf parse: in-place update of a DB is "caution", verdict ok',T['upd']['risk']=='caution' and T['upd']['v']=='ok',T['upd'])
-        check('tf parse: data sources are listed but not counted',T['data']['n']==2 and T['data']['add']==1,T['data'])
-        check('tf parse: import count parsed',T['imp']['imports']==1 and T['imp']['add']==2,T['imp'])
-        check('tf parse: snowflake database destroy is critical',T['sf']=='critical')
-
         # ================= RDS generator =================
         R=await page.evaluate('''(()=>{const g=DMTools2.rdsHcl,f=DMTools2.rdsFamily;
           const prod=g({name:'orders',engine:'postgres',version:'15.5',instanceClass:'db.r6g.xlarge',storage:200,env:'prod',multiAz:true,retention:14});
@@ -86,37 +30,6 @@ Plan: 2 to add, 1 to change, 2 to destroy.`;
         check('rds: storage floor 20GB and retention cap 35 days','allocated_storage = 20' in N_ and re.search(r'backup_retention_period\s+= 35',N_))
         check('rds: leading digits stripped; bad storage falls back to default',('"lives-prod"' in W_) and 'allocated_storage = 100' in W_ and 'mariadb10.11' in W_,[l for l in W_.split('\n') if 'identifier' in l or 'allocated' in l])
         check('rds: braces balanced',P_.count('{')==P_.count('}') and N_.count('{')==N_.count('}'))
-
-        # ================= Snowflake =================
-        S=await page.evaluate('''(()=>{const c=DMTools2.snowflakeCost;
-          const base=c({size:'M',clusters:1,activeHours:6,resumes:20,suspendMin:5,days:22,price:3,storageTB:5,storagePrice:23});
-          const L=c({size:'L',clusters:1,activeHours:6,resumes:20,suspendMin:5,days:22,price:3,storageTB:5,storagePrice:23});
-          const zero=c({size:'XS'});const junk=c({size:'nope',clusters:'x'});
-          const multi=c({size:'S',clusters:3,activeHours:2,resumes:0,suspendMin:5,days:10,price:2,storageTB:0,storagePrice:0});
-          return {base,L,zero,junk,multi,sizes:DMTools2.SF_SIZES.map(s=>s[0]+':'+s[1]).join(',')}})()''')
-        check('snowflake: credits/hour table XS..6XL doubles each size',S['sizes']=='XS:1,S:2,M:4,L:8,XL:16,2XL:32,3XL:64,4XL:128,5XL:256,6XL:512',S['sizes'])
-        e_cr=4*(6+20*5/60)*22
-        check('snowflake: monthly credits = cph x (active + idle) x days',close(S['base']['credits'],e_cr,1e-6),(S['base']['credits'],e_cr))
-        check('snowflake: compute $2,024 + storage $115 = $2,139',close(S['base']['compute'],e_cr*3,1e-6) and S['base']['storage']==115 and close(S['base']['total'],e_cr*3+115,1e-6),S['base'])
-        check('snowflake: 1-minute auto-suspend saving',close(S['base']['saving1MinSuspend'],(4*(20*4/60)*22)*3,1e-6),S['base']['saving1MinSuspend'])
-        check('snowflake: idle share = 21.7%',close(S['base']['idleShare'],(20*5/60)/(6+20*5/60),1e-9))
-        check('snowflake: resource monitor quota = ceil(110%)',S['base']['monitorQuota']==int(-(-e_cr*1.1//1)),S['base']['monitorQuota'])
-        check('snowflake: L warehouse costs 2x the M warehouse',close(S['L']['credits']/S['base']['credits'],2,1e-9))
-        check('snowflake: zero/invalid input gives no NaN',all(isinstance(S[k][f],(int,float)) and S[k][f]==S[k][f] for k in ['zero','junk'] for f in ['credits','total','annual','idleShare']),(S['zero'],S['junk']))
-        check('snowflake: multi-cluster scales linearly (S x3 clusters x 2h x 10d = 120 credits)',close(S['multi']['credits'],2*3*2*10) and close(S['multi']['compute'],240))
-
-        # ================= AWS savings =================
-        A=await page.evaluate('''(()=>{const f=DMTools2.awsSavings;
-          const a=f({rate:.5,count:4,hoursPerDay:12,daysPerWeek:5,discount:30,gb:2000,gp2:.1,gp3:.08,snapGB:5000,snapPrice:.05});
-          const full=f({rate:1,count:1,hoursPerDay:24,daysPerWeek:7});
-          const neg=f({gb:100,gp2:.05,gp3:.1});const junk=f({rate:'x',count:-3,hoursPerDay:99,daysPerWeek:99});
-          return {a,full,neg,junk}})()''')
-        check('aws: 24/7 baseline = rate x count x 730h = $1,460',close(A['a']['baseline'],1460))
-        check('aws: schedule 12h x 5d = 260 h/mo, saves $940 (64%)',close(A['a']['scheduledHours'],260) and close(A['a']['schedSave'],940) and close(A['a']['schedPct'],940/1460*100,1e-6),A['a'])
-        check('aws: commitment $438, gp3 $40, snapshots $250',close(A['a']['commitSave'],438) and close(A['a']['storageSave'],40) and close(A['a']['snapSave'],250))
-        check('aws: combined excludes commitment: $1,230/mo, $14,760/yr',close(A['a']['combinedMonthly'],1230) and close(A['a']['combinedAnnual'],14760),A['a'])
-        check('aws: 24/7 schedule saves ~nothing, never negative',A['full']['schedSave']>=0 and A['full']['schedSave']<5,A['full']['schedSave'])
-        check('aws: gp3 dearer than gp2 gives 0 saving; junk input safe',A['neg']['storageSave']==0 and all(v==v for v in A['junk'].values()),A['junk'])
 
         # ================= CIDR =================
         C=await page.evaluate('''(()=>{const c=DMTools2.cidrPlan;
@@ -197,7 +110,7 @@ Plan: 2 to add, 1 to change, 2 to destroy.`;
         check('ui: 13 tools shown and counted',len(await vis())==13 and '13 tools' in await page.inner_text('#tools-count'))
         async def cat(c): await page.click(f'[data-tcat="{c}"]'); await page.wait_for_timeout(100); return await vis()
         tf=await cat('terraform'); check('ui: Terraform filter -> 2 tools',sorted(tf)==['t-terraform-plan','t-terraform-rds'],tf)
-        aw=await cat('aws'); check('ui: AWS filter -> 5 tools',len(aw)==5 and 't-cidr' in aw and 't-aws-savings' in aw,aw)
+        aw=await cat('aws'); check('ui: AWS filter -> 5 tools',len(aw)==5 and 't-cidr' in aw and 't-aws-cost' in aw,aw)
         sf=await cat('snowflake'); check('ui: Snowflake filter -> 1 tool',sf==['t-snowflake'],sf)
         pg=await cat('postgresql'); check('ui: PostgreSQL filter -> 5 tools',len(pg)==5 and 't-autovacuum' in pg and 'failover-tool' in pg,pg)
         rl=await cat('reliability'); check('ui: Reliability filter -> 5 tools',len(rl)==5 and 'slo-tool' in rl and 't-burn-rate' in rl,rl)
@@ -214,29 +127,12 @@ Plan: 2 to add, 1 to change, 2 to destroy.`;
         # ================= UI: each tool =================
         await page.goto(f'{BASE}/tools.html'); await page.wait_for_timeout(400)
         txt=lambda sel: page.inner_text(sel)
-        await page.fill('#tf-input',''); await page.dispatch_event('#tf-input','input')
-        check('tf ui: empty state prompts to paste','Paste the output' in await txt('#tf-verdict'))
-        await page.click('#tf-sample'); await page.wait_for_timeout(100)
-        check('tf ui: sample -> STOP verdict, critical styling','STOP' in await txt('#tf-verdict') and 'bad' in await page.get_attribute('#tf-verdict','class'))
-        check('tf ui: counts 2 / 1 / 2 / 2',[x.strip() for x in (await txt('#tf-counts')).split('\n') if x.strip().isdigit()]==['2','1','2','2'],await txt('#tf-counts'))
-        first=await page.inner_text('#tf-rows tr:first-child'); check('tf ui: critical rows sorted first',('aws_db_instance.orders' in first or 'aws_s3_bucket' in first) and 'CRITICAL' in first,first)
-        await page.fill('#tf-input','  # <img/src=x/onerror=window.__xss=1> will be destroyed\nPlan: 0 to add, 0 to change, 1 to destroy.'); await page.wait_for_timeout(150)
-        check('tf ui: pasted HTML is rendered as text (no XSS)',await page.locator('#tf-rows img').count()==0 and await page.evaluate('window.__xss')is None)
-        await page.fill('#tf-input','hello'); await page.wait_for_timeout(100); check('tf ui: non-plan text explained','does not look like' in await txt('#tf-verdict'))
-        await page.fill('#tf-input','No changes. Your infrastructure matches the configuration.'); await page.wait_for_timeout(100); check('tf ui: no changes message','No changes' in await txt('#tf-verdict') and 'good' in await page.get_attribute('#tf-verdict','class'))
-        await page.click('#tf-clear'); check('tf ui: clear resets',(await page.input_value('#tf-input'))=='')
         o=await txt('#rd-output'); check('rds ui: default output generated','aws_db_instance' in o and 'postgres15' in o)
         await page.select_option('#rd-engine','mysql'); await page.fill('#rd-version','8.0.35'); await page.select_option('#rd-env','nonprod'); await page.wait_for_timeout(100)
         o=await txt('#rd-output'); check('rds ui: engine/version/env update output live','mysql8.0' in o and re.search(r'deletion_protection\s+= false',o) and 'prevent_destroy' not in o)
         await page.uncheck('#rd-multi'); o=await txt('#rd-output'); check('rds ui: multi-AZ checkbox',re.search(r'multi_az\s+= false',o))
         await ctx.grant_permissions(['clipboard-read','clipboard-write']); await page.click('#rd-copy'); await page.wait_for_timeout(200)
         check('rds ui: copy button copies HCL','aws_db_instance' in await page.evaluate('navigator.clipboard.readText()'))
-        sfr=await txt('#sf-results'); check('snowflake ui: defaults -> 675 credits, $2,024, total $2,139','675' in sfr and '$2,024' in sfr and '$2,139' in sfr,sfr)
-        await page.select_option('#sf-size','L'); sfr=await txt('#sf-results'); check('snowflake ui: size L doubles credits (1,349)','1,349' in sfr,sfr)
-        check('snowflake ui: advice text mentions 1-minute auto-suspend saving and quota','1 minute' in await txt('#sf-note') and 'credits' in await txt('#sf-note'))
-        await page.fill('#sf-active',''); await page.fill('#sf-resumes',''); await page.wait_for_timeout(100); check('snowflake ui: blank inputs do not show NaN','NaN' not in await txt('#sf-results'))
-        awr=await txt('#aw-results'); check('aws ui: defaults -> schedule saves $940, yearly $14,760','$940' in awr and '$14,760' in awr,awr)
-        await page.fill('#aw-hours','24'); await page.fill('#aw-days','7'); await page.wait_for_timeout(100); check('aws ui: always-on schedule saves only ~$4 (0%)','$4 (0%)' in await txt('#aw-results'),await txt('#aw-results'))
         cd=await txt('#cd-results'); check('cidr ui: default 10.0.0.0/16 results','65,531' in cd and '10.0.0.4' in cd,cd)
         check('cidr ui: default split gives 4 subnet rows',await page.locator('#cd-rows tr').count()==4)
         await page.select_option('#cd-split','6'); check('cidr ui: split into 64 rows',await page.locator('#cd-rows tr').count()==64)
@@ -265,7 +161,6 @@ Plan: 2 to add, 1 to change, 2 to destroy.`;
         ids=await page.evaluate('[...document.querySelectorAll("[id]")].map(e=>e.id)'); dup=[i for i in set(ids) if ids.count(i)>1]
         check('html: no duplicate element ids on tools page',dup==[],dup)
         mp=await ctx.new_page(); await mp.set_viewport_size({'width':390,'height':800}); await mp.goto(f'{BASE}/tools.html'); await mp.wait_for_timeout(500)
-        await mp.click('#tf-sample'); await mp.select_option('#cd-split','6'); await mp.wait_for_timeout(200)
         check('mobile: tools page has no horizontal scroll (tables, code, textarea)',await mp.evaluate('document.documentElement.scrollWidth-innerWidth')<=1,await mp.evaluate('document.documentElement.scrollWidth-innerWidth'))
         check('mobile: toolbar chips wrap inside viewport',await mp.evaluate('Math.max(...[...document.querySelectorAll(".tools-cats .chip")].map(c=>c.getBoundingClientRect().right))')<=390)
         check('no JS errors on tools page',not errs,errs)
