@@ -9,12 +9,13 @@
     ['blog', 'latest articles'],
     ['tools', 'free SRE tools'],
     ['contact', 'how to reach me'],
-    ['open <page>', 'navigate: about, experience, projects, tools, blog, contact, resume'],
+    ['open <page>', 'navigate: about, experience, projects, tools, blog, contact, resume, career'],
+    ['career', 'new to IT? find your path'],
     ['theme', 'toggle dark/light'],
     ['uptime', 'a very important metric'],
     ['clear', 'clear the screen']
   ];
-  var PAGES = { about: '/about.html', experience: '/experience.html', projects: '/projects.html', tools: '/tools.html', blog: '/blog.html', contact: '/contact.html', resume: '/resume.html', home: '/index.html', failover: '/tools.html#failover' };
+  var PAGES = { about: '/about.html', experience: '/experience.html', projects: '/projects.html', tools: '/tools.html', blog: '/blog.html', contact: '/contact.html', resume: '/resume.html', career: '/career-quiz.html', home: '/index.html', failover: '/tools.html#failover' };
 
   function run(raw) {
     var input = String(raw || '').trim();
@@ -42,6 +43,7 @@
         if (PAGES[key]) return { lines: ['Opening ' + key + '...'], nav: PAGES[key] };
         return { lines: ['open: unknown page "' + (arg || '') + '". Try: ' + Object.keys(PAGES).join(', ')] };
       }
+      case 'career': return { lines: ['New to IT and unsure where to start?', 'Take the 5-minute Career Compass quiz: 10 domains, % match, and a 10-year AI-era roadmap.', "-> type 'open career'"] };
       case 'theme': return { lines: ['Toggling theme...'], action: 'theme' };
       case 'clear': case 'cls': return { clear: true, lines: [] };
       case 'uptime': return { lines: ['up 99.95%, load average: calm, on-call pager: quiet (for now)'] };

@@ -158,3 +158,23 @@ contact form success/failure, theme persistence, mobile menu, 404 page.
 
 ## ✨ Shortcuts
 - `Ctrl/Cmd + K` or `/` opens the command palette.
+
+## New in this version
+- `aws-calc.js` + `data/aws-prices-*.json`: AWS Cost Estimator (prices from the AWS Price List API, 7 regions, loaded lazily).
+- `tf-plan.js`: Terraform plan analyzer (text and JSON plans).
+- `snowflake-calc.js`: Snowflake cost model and SQL generator.
+- `career-quiz.html`, `career-data.js`, `career.js`: Career Compass quiz with 10-year roadmaps.
+- `blog/it-career-path-guide-for-students-ai-era.html`: career guide article.
+
+### Refreshing AWS prices
+The files in `data/` were generated from the public AWS Price List bulk API (no credentials needed):
+`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<Offer>/current/<region>/index.json`
+(offers: AmazonEC2, AmazonRDS, AmazonS3, AWSELB, AWSDataTransfer, AmazonVPC). Re-extract them periodically and update `data/aws-regions.json`.
+
+### Running all tests
+```bash
+python3 -m http.server 8000                      # terminal 1 (repo root)
+python3 tests/suite.py && python3 tests/suite2.py && python3 tests/suite3.py \
+  && python3 tests/suite4.py && python3 tests/suite6.py && python3 tests/suite7.py
+WIDTHS=320,360,375,390,412 python3 tests/suite5.py   # responsive suite in chunks (it is long)
+```

@@ -6,6 +6,14 @@
   <description>PostgreSQL, AWS and database reliability articles by Dishant Modh.</description>
   <language>en</language>
   <item>
+    <title>Which IT Career Path Should You Choose? A Student&#x27;s Guide for the AI Era</title>
+    <link>https://dishantmodh.com/blog/it-career-path-guide-for-students-ai-era.html</link>
+    <guid>https://dishantmodh.com/blog/it-career-path-guide-for-students-ai-era.html</guid>
+    <pubDate>Mon, 30 Nov 2026 09:00:00 +0000</pubDate>
+    <category>Career</category>
+    <description>A student guide to choosing an IT career: 10 domains compared, a 90-day experiment, honest answers about AI, and a 10-year view. Try the free Career Compass quiz.</description>
+  </item>
+  <item>
     <title>How I Cut PostgreSQL p95 Latency from 1.8s to 0.9s</title>
     <link>https://dishantmodh.com/blog/postgresql-p95-latency-playbook.html</link>
     <guid>https://dishantmodh.com/blog/postgresql-p95-latency-playbook.html</guid>

@@ -15,7 +15,8 @@
     bloat: { icon: '🏆', name: 'Bloat Buster', desc: 'Score 25+ in Vacuum Snake' },
     typist: { icon: '⌨️', name: 'Fast Fingers', desc: 'Reach 40+ WPM in SQL Sprint' },
     speed: { icon: '⚡', name: 'Query Ninja', desc: 'Reach 60+ WPM in SQL Sprint' },
-    memory: { icon: '🧠', name: 'Memory Master', desc: 'Finish Infra Memory Match' }
+    memory: { icon: '🧠', name: 'Memory Master', desc: 'Finish Infra Memory Match' },
+    pathfinder: { icon: '🧭', name: 'Pathfinder', desc: 'Complete the Career Compass quiz' }
   };
   function badges() { return store.get('dm_badges', []); }
   function award(id) {

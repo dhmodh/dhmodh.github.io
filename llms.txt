@@ -8,10 +8,12 @@
 - [Resume](https://dishantmodh.com/resume.html): full resume (PDF: https://dishantmodh.com/resume.pdf)
 - [Projects](https://dishantmodh.com/projects.html)
 - [Tools](https://dishantmodh.com/tools.html): 13 free tools - Terraform plan risk checker, RDS module generator, Snowflake cost estimator, AWS savings, CIDR planner, PostgreSQL memory and autovacuum calculators, burn-rate alerts, backup RTO, cron explainer, SLO calculator, failover simulator
+- [Career Compass quiz](https://dishantmodh.com/career-quiz.html): free quiz that matches students to 10 IT domains with a 10-year AI-era roadmap
 - [Blog](https://dishantmodh.com/blog.html)
 - [Games](https://dishantmodh.com/games.html): word guess, vacuum snake, SQL typing sprint, quiz, memory, incident challenge
 
 ## Articles
+- [Which IT Career Path Should You Choose? A Student's Guide for the AI Era](https://dishantmodh.com/blog/it-career-path-guide-for-students-ai-era.html)
 - [How I Cut PostgreSQL p95 Latency from 1.8s to 0.9s](https://dishantmodh.com/blog/postgresql-p95-latency-playbook.html)
 - [Zero-Downtime Database Migrations: On-Prem to AWS with DMS and pglogical](https://dishantmodh.com/blog/zero-downtime-database-migration-aws-dms-pglogical.html)
 - [DR Readiness for Aurora Global Database: From Architecture to Quarterly Drills](https://dishantmodh.com/blog/aurora-global-database-dr-readiness.html)

@@ -82,7 +82,7 @@
   <!-- SEO:end -->
   <link rel="icon" type="image/svg+xml" href="favicon_io/favicon.svg?v=5">
   <link rel="manifest" href="favicon_io/site.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20261106">
+  <link rel="stylesheet" href="styles.css?v=20261130">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -175,14 +175,19 @@
       </div>
 
       <!-- NEWTOOLS:start -->
-      <div class="tool-card glass reveal" id="t-terraform-plan" data-cat="terraform" data-title="Terraform Plan Risk Checker" data-keywords="terraform plan destroy replace risk iac review rds s3 snowflake">
-        <div class="tool-head"><div class="tool-icon">🛡️</div><div><h3>Terraform Plan Risk Checker</h3><p>Paste <code>terraform plan</code> output. It counts changes and flags stateful resources (databases, buckets, keys) that will be destroyed or replaced. Runs locally; nothing is uploaded.</p></div></div>
-        <textarea id="tf-input" class="tf-input" rows="9" spellcheck="false" aria-label="Terraform plan output" placeholder="Paste terraform plan output here..."></textarea>
-        <div class="tool-actions"><button type="button" class="chip" id="tf-sample">Load sample</button><button type="button" class="chip" id="tf-clear">Clear</button></div>
+      <div class="tool-card glass reveal" id="t-terraform-plan" data-cat="terraform" data-title="Terraform Plan Analyzer" data-keywords="terraform plan destroy replace import create update risk iac review json state module resources">
+        <div class="tool-head"><div class="tool-icon">🛡️</div><div><h3>Terraform Plan Analyzer</h3><p>Paste <code>terraform plan</code> text or plan JSON. See every resource that will be created, updated, replaced, destroyed or imported, with names, modules, attribute changes and risk flags. Runs locally; nothing is uploaded.</p></div></div>
+        <div id="tf-analyzer">
+        <textarea id="tf-input" class="tf-input" rows="9" spellcheck="false" aria-label="Terraform plan output or plan JSON" placeholder="Paste terraform plan output (or terraform show -json plan.out) here..."></textarea>
+        <div class="tool-actions"><button type="button" class="chip" id="tf-sample">Load text sample</button><button type="button" class="chip" id="tf-sample-json">Load JSON sample</button><label class="chip file-chip">Open file<input type="file" id="tf-file" accept=".txt,.json,.log,.out" aria-label="Open a plan file"></label><button type="button" class="chip" id="tf-clear">Clear</button></div>
         <div class="tf-verdict" id="tf-verdict" role="status" aria-live="polite"></div>
-        <div class="result-grid" id="tf-counts"></div>
-        <div class="tbl-wrap"><table class="tool-table"><thead><tr><th>Resource</th><th>Action</th><th>Risk</th></tr></thead><tbody id="tf-rows"></tbody></table></div>
-        <p class="tool-note">Tip: run <code>terraform plan -out=tfplan</code> in CI and require approval whenever a stateful resource is replaced.</p>
+        <div class="tf-stats" id="tf-stats"></div>
+        <div id="tf-types"></div>
+        <div class="tf-toolbar" id="tf-toolbar" hidden><input type="search" id="tf-search" placeholder="Filter resources (name, type, action)..." aria-label="Filter resources"><button type="button" class="chip" id="tf-copy">Copy summary</button></div>
+        <div id="tf-list" class="tf-list"></div>
+        <div id="tf-outputs"></div>
+        </div>
+        <p class="tool-note">Tip: run <code>terraform plan -out=tfplan</code> then <code>terraform show -json tfplan</code> for the most precise view, and require approval whenever a stateful resource is replaced.</p>
       </div>
 
       <div class="tool-card glass reveal" id="t-terraform-rds" data-cat="terraform aws" data-title="Terraform RDS Module Generator" data-keywords="terraform rds aws_db_instance hcl module generator postgres mysql mariadb">
@@ -191,17 +196,79 @@
         <p class="tool-note">Starting point only. Validate attribute names against your AWS provider version and add your subnet group, security groups and variables.</p>
       </div>
 
-      <div class="tool-card glass reveal" id="t-snowflake" data-cat="snowflake" data-title="Snowflake Credit &amp; Cost Estimator" data-keywords="snowflake credits warehouse cost auto-suspend resource monitor storage finops">
-        <div class="tool-head"><div class="tool-icon">❄️</div><div><h3>Snowflake Credit &amp; Cost Estimator</h3><p>Estimate monthly Snowflake spend from warehouse size, active hours, idle time and storage, and see what a 1-minute auto-suspend would save.</p></div></div>
-        <div class="tool-grid four"><label class="field">Warehouse size<select id="sf-size"><option value="M" selected>M</option></select></label><label class="field">Avg active clusters<input type="number" id="sf-clusters" value="1" min="1"></label><label class="field">Active query hours / day<input type="number" id="sf-active" value="6" min="0" step="0.5"></label><label class="field">Resumes / day<input type="number" id="sf-resumes" value="20" min="0"></label></div><div class="tool-grid four"><label class="field">Auto-suspend (minutes)<input type="number" id="sf-suspend" value="5" min="0" step="0.5"></label><label class="field">Days / month<input type="number" id="sf-days" value="22" min="0" max="31"></label><label class="field">Price per credit (USD)<input type="number" id="sf-price" value="3" min="0" step="0.1"></label><label class="field">Storage (TB)<input type="number" id="sf-storage" value="5" min="0" step="0.1"></label></div><div class="tool-grid "><label class="field">Storage price (USD / TB / month)<input type="number" id="sf-sprice" value="23" min="0"></label></div><div class="result-grid" id="sf-results" aria-live="polite"></div>
-        <p class="tool-note" id="sf-note"></p>
-        <p class="tool-note">Example prices only. Credit and storage rates depend on your edition, region and contract; edit them to match your account. Larger warehouses finish queries faster, so for queries that scale well they often cost about the same per query.</p>
+      <div class="tool-card glass reveal" id="t-snowflake" data-cat="snowflake" data-title="Snowflake Credit &amp; Cost Estimator" data-keywords="snowflake credits warehouse cost auto-suspend resource monitor storage time travel fail-safe sql finops edition">
+        <div class="tool-head"><div class="tool-icon">❄️</div><div><h3>Snowflake Credit &amp; Cost Estimator</h3><p>Model Snowflake spend with real billing rules: per-second billing with a 60-second minimum, auto-suspend, multi-cluster, cloud-services allowance, Time Travel and Fail-safe storage. Get ready-to-run SQL too.</p></div></div>
+        <div id="snow-calc">
+        <div class="tool-grid four">
+          <label class="field">Region (list prices)<select id="sn-preset"></select></label>
+          <label class="field">Edition<select id="sn-edition"><option value="std">Standard</option><option value="ent" selected>Enterprise</option><option value="bc">Business Critical</option></select></label>
+          <label class="field">Price per credit (USD)<input type="number" id="sn-price" min="0" step="0.05" value="3"></label>
+          <label class="field">Storage (USD / TB / month)<input type="number" id="sn-sprice" min="0" step="0.5" value="23"></label>
+        </div>
+        <h4 class="tf-h">Warehouse</h4>
+        <div class="tool-grid four">
+          <label class="field">Size<select id="sn-size"></select></label>
+          <label class="field">Avg active clusters<input type="number" id="sn-clusters" min="1" step="0.5" value="1"></label>
+          <label class="field">Usage pattern<select id="sn-mode"><option value="bursty" selected>Bursty with auto-suspend</option><option value="scheduled">Always on for set hours</option></select></label>
+          <label class="field">Days per month<input type="number" id="sn-days" min="0" max="31" value="22"></label>
+        </div>
+        <div class="tool-grid four" id="sn-bursty">
+          <label class="field">Query bursts per day<input type="number" id="sn-bursts" min="0" value="20"></label>
+          <label class="field">Active minutes per burst<input type="number" id="sn-active" min="0" step="0.5" value="15"></label>
+          <label class="field">Operating window (hours / day)<input type="number" id="sn-window" min="1" max="24" value="10"></label>
+          <label class="field">Auto-suspend<select id="sn-suspend"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5" selected>5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></label>
+        </div>
+        <div class="tool-grid four" id="sn-sched" hidden>
+          <label class="field">Hours on per day<input type="number" id="sn-hours" min="0" max="24" step="0.5" value="8"></label>
+        </div>
+        <h4 class="tf-h">Other services</h4>
+        <div class="tool-grid four">
+          <label class="field">Cloud-services credits / month<input type="number" id="sn-cloud" min="0" value="0"></label>
+          <label class="field">Serverless credits / month<input type="number" id="sn-serverless" min="0" value="0"></label>
+          <label class="field">Egress (TB / month)<input type="number" id="sn-egress" min="0" step="0.1" value="0"></label>
+          <label class="field">Egress price (USD / TB)<input type="number" id="sn-eprice" min="0" value="0"></label>
+        </div>
+        <h4 class="tf-h">Storage</h4>
+        <div class="tool-grid four">
+          <label class="field">Compressed data (TB)<input type="number" id="sn-storage" min="0" step="0.1" value="5"></label>
+          <label class="field">Time Travel (days)<input type="number" id="sn-tt" min="0" max="90" value="1"></label>
+          <label class="field">Daily change rate (%)<input type="number" id="sn-change" min="0" step="0.5" value="2"></label>
+          <label class="field check"><span>Fail-safe (7 days)</span><input type="checkbox" id="sn-failsafe" checked></label>
+        </div>
+        <div class="tool-grid"><label class="field">Warehouse name (for the SQL)<input type="text" id="sn-name" value="analytics_wh" spellcheck="false"></label></div>
+        <div class="result-grid" id="sn-results" aria-live="polite"></div>
+        <p class="tool-note" id="sn-note"></p>
+        <div class="tbl-wrap"><table class="tool-table"><caption>Same workload on each edition</caption><thead><tr><th>Edition</th><th>$ / credit</th><th>Monthly</th><th>Yearly</th></tr></thead><tbody id="sn-editions"></tbody></table></div>
+        <div class="tbl-wrap"><table class="tool-table"><caption>Warehouse sizes at your credit price</caption><thead><tr><th>Size</th><th>Credits / hr</th><th>$ / hour</th><th>$ / second</th></tr></thead><tbody id="sn-sizes"></tbody></table></div>
+        <h4 class="tf-h">Ready-to-run SQL</h4>
+        <div class="code-wrap"><button type="button" class="copy-btn code-copy" id="sn-copy">Copy</button><pre class="code-block" id="sn-sql"></pre></div>
+        </div>
+        <p class="tool-note">List prices follow Snowflake&rsquo;s published pricing guide (checked 2026-11-30) for the regions shown; your contract may differ, so use Custom or edit the rates. A larger warehouse usually finishes sooner, so for well-scaling queries cost per query changes little. Compare the model with your real usage using the queries above.</p>
       </div>
 
-      <div class="tool-card glass reveal" id="t-aws-savings" data-cat="aws" data-title="AWS Savings Estimator" data-keywords="aws cost savings rds ec2 gp3 gp2 reserved instance schedule snapshot finops">
-        <div class="tool-head"><div class="tool-icon">💸</div><div><h3>AWS Savings Estimator</h3><p>Quantify savings from stopping non-production on a schedule, commitments, gp2 to gp3 storage and snapshot cleanup. Enter your own rates.</p></div></div>
-        <div class="tool-grid four"><label class="field">Hourly rate per instance (USD)<input type="number" id="aw-rate" value="0.50" min="0" step="0.01"></label><label class="field">Instance count<input type="number" id="aw-count" value="4" min="0"></label><label class="field">Run hours / day (schedule)<input type="number" id="aw-hours" value="12" min="0" max="24"></label><label class="field">Run days / week<input type="number" id="aw-days" value="5" min="0" max="7"></label></div><div class="tool-grid four"><label class="field">Commitment discount (%)<input type="number" id="aw-disc" value="30" min="0" max="100"></label><label class="field">Storage to migrate (GB)<input type="number" id="aw-gb" value="2000" min="0"></label><label class="field">gp2 price (USD / GB-month)<input type="number" id="aw-gp2" value="0.10" min="0" step="0.001"></label><label class="field">gp3 price (USD / GB-month)<input type="number" id="aw-gp3" value="0.08" min="0" step="0.001"></label></div><div class="tool-grid "><label class="field">Old snapshots to delete (GB)<input type="number" id="aw-snapgb" value="5000" min="0"></label><label class="field">Snapshot price (USD / GB-month)<input type="number" id="aw-snapprice" value="0.05" min="0" step="0.001"></label></div><div class="result-grid" id="aw-results" aria-live="polite"></div>
-        <p class="tool-note">Rates shown are examples; check current AWS pricing for your Region and service. Do not buy a 24/7 commitment for capacity you plan to stop on a schedule: choose one or the other for the same instances.</p>
+      <div class="tool-card glass reveal" id="t-aws-cost" data-cat="aws" data-title="AWS Cost Estimator" data-keywords="aws cost estimator pricing calculator ec2 rds aurora ebs s3 nat alb reserved instance on-demand savings region export csv">
+        <div class="tool-head"><div class="tool-icon">💸</div><div><h3>AWS Cost Estimator</h3><p>Build an estimate like the AWS Pricing Calculator: add EC2, RDS/Aurora, EBS, S3, data transfer, NAT, load balancers and IPv4 addresses, pick a region and pricing model, and get monthly, upfront and first-year totals. Prices come from the AWS Price List API.</p></div></div>
+        <div id="aws-calc">
+        <div class="aws-toolbar">
+          <label class="field">Region<select id="aws-region" aria-label="AWS region"></select></label>
+          <div class="aws-adds" role="group" aria-label="Add a service">
+            <button type="button" class="chip" data-aws-add="ec2">+ EC2</button><button type="button" class="chip" data-aws-add="rds">+ RDS / Aurora</button><button type="button" class="chip" data-aws-add="ebs">+ EBS</button><button type="button" class="chip" data-aws-add="s3">+ S3</button><button type="button" class="chip" data-aws-add="dto">+ Data transfer</button><button type="button" class="chip" data-aws-add="nat">+ NAT Gateway</button><button type="button" class="chip" data-aws-add="lb">+ Load balancer</button><button type="button" class="chip" data-aws-add="ipv4">+ Public IPv4</button>
+          </div>
+          <div class="tool-actions"><button type="button" class="chip" id="aws-example">Load example</button><button type="button" class="chip" id="aws-clear">Clear all</button></div>
+        </div>
+        <p class="tool-note" id="aws-status" aria-live="polite">Loading prices...</p>
+        <p class="tool-note" id="aws-empty" hidden>No services yet. Add one above to start your estimate.</p>
+        <div id="aws-lines" class="aws-lines"></div>
+        <div class="aws-totals">
+          <div class="aws-big"><span>Monthly cost</span><strong id="aws-monthly">$0.00</strong></div>
+          <div class="aws-big"><span>Upfront cost</span><strong id="aws-upfront">$0.00</strong></div>
+          <div class="aws-big"><span>First 12 months</span><strong id="aws-first12">$0.00</strong></div>
+        </div>
+        <div id="aws-groups" class="aws-groups"></div>
+        <p class="tool-note" id="aws-tip"></p>
+        <div class="tool-actions"><button type="button" class="chip" id="aws-copy">Copy summary</button><button type="button" class="chip" id="aws-csv">Download CSV</button></div>
+        </div>
+        <p class="tool-note">Public on-demand and Standard Reserved Instance list prices in USD, taken from the AWS Price List API. Not included: free tier, taxes, support plans, Savings Plans, Spot, enterprise discounts, cross-AZ transfer and other usage-based charges. For binding quotes use the official AWS Pricing Calculator.</p>
       </div>
 
       <div class="tool-card glass reveal" id="t-cidr" data-cat="aws" data-title="VPC / CIDR Subnet Planner" data-keywords="aws vpc cidr subnet ip planner network netmask">
@@ -326,9 +393,12 @@
       </div>
     </div>
   </footer>
-  <script src="script.js?v=20261106"></script>
-  <script src="tools.js?v=20261106"></script>
-  <script src="tools2.js?v=20261106"></script>
-  <script src="failover.js?v=20261106"></script>
+  <script src="script.js?v=20261130"></script>
+  <script src="tools.js?v=20261130"></script>
+  <script src="tools2.js?v=20261130"></script>
+  <script src="tf-plan.js?v=20261130"></script>
+  <script src="snowflake-calc.js?v=20261130"></script>
+  <script src="aws-calc.js?v=20261130"></script>
+  <script src="failover.js?v=20261130"></script>
 </body>
 </html>

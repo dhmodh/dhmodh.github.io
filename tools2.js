@@ -21,55 +21,6 @@
   }
   function round(n, p) { var k = Math.pow(10, p || 0); return Math.round(n * k) / k; }
 
-  /* ---------- Terraform plan analyzer ---------- */
-  var STATEFUL = /^(aws_db_instance|aws_rds_\w+|aws_dynamodb_table|aws_s3_bucket|aws_elasticache_\w+|aws_redshift_\w+|aws_docdb_\w+|aws_neptune_\w+|aws_efs_file_system|aws_ebs_volume|aws_kms_key|aws_secretsmanager_secret|aws_opensearch_domain|aws_elasticsearch_domain|aws_mq_broker|aws_msk_cluster|google_sql_database_instance|google_bigquery_dataset|azurerm_(mssql|postgresql|mysql|mariadb|cosmosdb|storage)_\w+|snowflake_\w*(database|schema|table|warehouse|role|user|stage|pipe|share)\w*)$/;
-  var HEADER = /^\s*#\s+(\S+)\s+(will be created|will be updated in-place|must be replaced|will be replaced|will be destroyed|will be deleted|will be read during apply|will be imported)/;
-  var ACTIONS = { 'will be created': 'create', 'will be updated in-place': 'update', 'must be replaced': 'replace', 'will be replaced': 'replace', 'will be destroyed': 'destroy', 'will be deleted': 'destroy', 'will be read during apply': 'read', 'will be imported': 'import' };
-
-  function resourceType(addr) {
-    var seg = addr.replace(/\[[^\]]*\]/g, '').split('.');
-    return seg.length >= 2 ? seg[seg.length - 2] : addr;
-  }
-  function parsePlan(raw) {
-    var text = String(raw || '').replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
-    var lines = text.split('\n'), res = [], cur = null;
-    lines.forEach(function (ln) {
-      var m = HEADER.exec(ln);
-      if (m) {
-        cur = { addr: m[1], type: resourceType(m[1]), action: ACTIONS[m[2]], forces: [], data: /(^|\.)data\./.test(m[1]) };
-        res.push(cur); return;
-      }
-      if (cur && /# forces replacement/.test(ln)) {
-        var a = /^\s*[~+\-]\s+([A-Za-z0-9_]+)\s+=/.exec(ln);
-        if (a && cur.forces.indexOf(a[1]) === -1) cur.forces.push(a[1]);
-      }
-    });
-    res.forEach(function (r) {
-      var stateful = STATEFUL.test(r.type);
-      r.stateful = stateful;
-      if ((r.action === 'destroy' || r.action === 'replace') && stateful) r.risk = 'critical';
-      else if (r.action === 'destroy' || r.action === 'replace') r.risk = 'warning';
-      else if (r.action === 'update' && stateful) r.risk = 'caution';
-      else r.risk = 'ok';
-    });
-    var out = { resources: res, add: 0, change: 0, destroy: 0, imports: 0, hasSummary: false, noChanges: false };
-    var s = /Plan:\s*(?:(\d+)\s+to import,\s*)?(\d+)\s+to add,\s*(\d+)\s+to change,\s*(\d+)\s+to destroy/.exec(text);
-    if (s) { out.hasSummary = true; out.imports = +(s[1] || 0); out.add = +s[2]; out.change = +s[3]; out.destroy = +s[4]; }
-    else if (/No changes\.|Infrastructure matches the configuration/.test(text)) { out.noChanges = true; }
-    else {
-      res.forEach(function (r) {
-        if (r.data || r.action === 'read') return;
-        if (r.action === 'create') out.add++; else if (r.action === 'update') out.change++; else if (r.action === 'destroy') out.destroy++;
-        else if (r.action === 'replace') { out.add++; out.destroy++; }
-      });
-    }
-    out.critical = res.filter(function (r) { return r.risk === 'critical'; });
-    out.warnings = res.filter(function (r) { return r.risk === 'warning'; });
-    out.recognised = res.length > 0 || out.hasSummary || out.noChanges;
-    out.verdict = !out.recognised ? 'unknown' : out.critical.length ? 'critical' : (out.warnings.length || out.destroy > 0) ? 'warning' : 'ok';
-    return out;
-  }
-
   /* ---------- Terraform: RDS module generator ---------- */
   function rdsFamily(engine, version) {
     var v = String(version || '').trim();
@@ -129,53 +80,6 @@
     if (prod) { L.push(''); L.push('  lifecycle {'); L.push('    prevent_destroy = true'); L.push('  }'); }
     L.push('}');
     return L.join('\n');
-  }
-
-  /* ---------- Snowflake ---------- */
-  var SF_SIZES = [['XS', 1], ['S', 2], ['M', 4], ['L', 8], ['XL', 16], ['2XL', 32], ['3XL', 64], ['4XL', 128], ['5XL', 256], ['6XL', 512]];
-  function sfCredits(size) { for (var i = 0; i < SF_SIZES.length; i++) if (SF_SIZES[i][0] === size) return SF_SIZES[i][1]; return 0; }
-  function snowflakeCost(o) {
-    var cph = sfCredits(o.size), clusters = Math.max(1, num(o.clusters, 1)), active = Math.max(0, num(o.activeHours, 0));
-    var resumes = Math.max(0, num(o.resumes, 0)), suspendMin = Math.max(0, num(o.suspendMin, 0)), days = Math.max(0, num(o.days, 0));
-    var price = Math.max(0, num(o.price, 0)), tb = Math.max(0, num(o.storageTB, 0)), sprice = Math.max(0, num(o.storagePrice, 0));
-    function monthlyCredits(suspend) {
-      var idleHours = resumes * suspend / 60;
-      return cph * clusters * (active + idleHours) * days;
-    }
-    var idleHoursPerDay = resumes * suspendMin / 60;
-    var credits = monthlyCredits(suspendMin), credits1 = monthlyCredits(1);
-    var compute = credits * price, storage = tb * sprice;
-    return {
-      creditsPerHour: cph, idleHoursPerDay: idleHoursPerDay, billedHoursPerDay: active + idleHoursPerDay,
-      credits: credits, compute: compute, storage: storage, total: compute + storage, annual: (compute + storage) * 12,
-      idleShare: (active + idleHoursPerDay) > 0 ? idleHoursPerDay / (active + idleHoursPerDay) : 0,
-      credits1MinSuspend: credits1, saving1MinSuspend: (credits - credits1) * price,
-      monitorQuota: Math.ceil(credits * 1.1)
-    };
-  }
-
-  /* ---------- AWS savings ---------- */
-  function awsSavings(o) {
-    var rate = Math.max(0, num(o.rate, 0)), count = Math.max(0, num(o.count, 0));
-    var hpd = Math.min(24, Math.max(0, num(o.hoursPerDay, 24))), dpw = Math.min(7, Math.max(0, num(o.daysPerWeek, 7)));
-    var disc = Math.min(100, Math.max(0, num(o.discount, 0)));
-    var gb = Math.max(0, num(o.gb, 0)), gp2 = Math.max(0, num(o.gp2, 0)), gp3 = Math.max(0, num(o.gp3, 0));
-    var snapGB = Math.max(0, num(o.snapGB, 0)), snapPrice = Math.max(0, num(o.snapPrice, 0));
-    var HOURS = 730;
-    var baseline = rate * count * HOURS;
-    var scheduledHours = hpd * dpw * 52 / 12;
-    var scheduled = rate * count * Math.min(HOURS, scheduledHours);
-    var schedSave = baseline - scheduled;
-    var commitSave = baseline * disc / 100;
-    var storageSave = gb * Math.max(0, gp2 - gp3);
-    var snapSave = snapGB * snapPrice;
-    var combined = schedSave + storageSave + snapSave;
-    return {
-      baseline: baseline, scheduledHours: scheduledHours, scheduled: scheduled, schedSave: schedSave,
-      schedPct: baseline > 0 ? schedSave / baseline * 100 : 0,
-      commitSave: commitSave, storageSave: storageSave, snapSave: snapSave,
-      combinedMonthly: combined, combinedAnnual: combined * 12, commitAnnual: commitSave * 12
-    };
   }
 
   /* ---------- VPC / CIDR planner ---------- */
@@ -375,7 +279,7 @@
   }
 
   window.DMTools2 = {
-    parsePlan: parsePlan, rdsHcl: rdsHcl, rdsFamily: rdsFamily, SF_SIZES: SF_SIZES, snowflakeCost: snowflakeCost, awsSavings: awsSavings,
+    rdsHcl: rdsHcl, rdsFamily: rdsFamily,
     cidrPlan: cidrPlan, ip2int: ip2int, int2ip: int2ip, memBudget: memBudget, autovac: autovac, burnRates: burnRates, promRules: promRules,
     backupPlan: backupPlan, cronParse: cronParse, cronNext: cronNext, cronDescribe: cronDescribe, toEventBridge: toEventBridge, money: money, fmtDur: fmtDur
   };
@@ -425,47 +329,11 @@
   }
   window.addEventListener('hashchange', goHash); goHash();
 
-  // --- Terraform plan analyzer ---
-  var SAMPLE = 'Terraform will perform the following actions:\n\n  # aws_security_group.db will be updated in-place\n  ~ resource "aws_security_group" "db" {\n      ~ description = "old" -> "new"\n    }\n\n  # aws_db_instance.orders must be replaced\n-/+ resource "aws_db_instance" "orders" {\n      ~ identifier = "orders-old" -> "orders" # forces replacement\n    }\n\n  # aws_cloudwatch_metric_alarm.cpu will be created\n  + resource "aws_cloudwatch_metric_alarm" "cpu" {\n    }\n\n  # aws_s3_bucket.old_logs will be destroyed\n  - resource "aws_s3_bucket" "old_logs" {\n    }\n\nPlan: 2 to add, 1 to change, 2 to destroy.';
-  function renderPlan() {
-    var r = parsePlan(val('tf-input')), v = $('tf-verdict'), body = $('tf-rows');
-    body.innerHTML = ''; $('tf-counts').innerHTML = '';
-    if (!val('tf-input').trim()) { v.className = 'tf-verdict'; v.textContent = 'Paste the output of terraform plan to analyze it. Nothing leaves your browser.'; return; }
-    if (!r.recognised) { v.className = 'tf-verdict warn'; v.textContent = 'This does not look like terraform plan output. Paste the text from "terraform plan" (not JSON).'; return; }
-    var msg = { critical: 'STOP and review: ' + r.critical.length + ' stateful resource' + (r.critical.length === 1 ? '' : 's') + ' will be destroyed or replaced (possible data loss).', warning: 'Review: resources will be destroyed or replaced.', ok: r.noChanges ? 'No changes. Infrastructure matches the configuration.' : 'No destructive changes detected.' }[r.verdict];
-    v.className = 'tf-verdict ' + (r.verdict === 'critical' ? 'bad' : r.verdict === 'warning' ? 'warn' : 'good'); v.textContent = msg;
-    fill('tf-counts', [['To add', String(r.add)], ['To change', String(r.change)], ['To destroy', String(r.destroy), r.destroy ? 'is-bad' : ''], ['Critical', String(r.critical.length), r.critical.length ? 'is-bad' : '']]);
-    var order = { critical: 0, warning: 1, caution: 2, ok: 3 };
-    r.resources.slice().sort(function (a, b) { return order[a.risk] - order[b.risk]; }).forEach(function (x) {
-      var tr = document.createElement('tr'); tr.className = 'risk-' + x.risk;
-      [x.addr, x.action + (x.forces.length ? ' (forces: ' + x.forces.join(', ') + ')' : ''), x.risk === 'critical' ? 'CRITICAL: stateful' : x.risk === 'warning' ? 'warning' : x.risk === 'caution' ? 'check for downtime' : 'ok'].forEach(function (t) { var td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
-      body.appendChild(tr);
-    });
-  }
-  $('tf-input').addEventListener('input', renderPlan);
-  $('tf-sample').addEventListener('click', function () { $('tf-input').value = SAMPLE; renderPlan(); });
-  $('tf-clear').addEventListener('click', function () { $('tf-input').value = ''; renderPlan(); });
-  renderPlan();
-
   // --- RDS generator ---
   bind(['rd-name', 'rd-engine', 'rd-version', 'rd-class', 'rd-storage', 'rd-env', 'rd-multi', 'rd-retention'], function () {
     $('rd-output').textContent = rdsHcl({ name: val('rd-name'), engine: val('rd-engine'), version: val('rd-version'), instanceClass: val('rd-class'), storage: val('rd-storage'), env: val('rd-env'), multiAz: $('rd-multi').checked, retention: val('rd-retention') });
   });
   copyBtn('rd-copy', 'rd-output');
-
-  // --- Snowflake ---
-  var sel = $('sf-size'); SF_SIZES.forEach(function (s) { var o = document.createElement('option'); o.value = s[0]; o.textContent = s[0] + ' (' + s[1] + ' credit' + (s[1] > 1 ? 's' : '') + '/hr)'; if (s[0] === 'M') o.selected = true; sel.appendChild(o); });
-  bind(['sf-size', 'sf-clusters', 'sf-active', 'sf-resumes', 'sf-suspend', 'sf-days', 'sf-price', 'sf-storage', 'sf-sprice'], function () {
-    var r = snowflakeCost({ size: val('sf-size'), clusters: val('sf-clusters'), activeHours: val('sf-active'), resumes: val('sf-resumes'), suspendMin: val('sf-suspend'), days: val('sf-days'), price: val('sf-price'), storageTB: val('sf-storage'), storagePrice: val('sf-sprice') });
-    fill('sf-results', [['Credits / month', Math.round(r.credits).toLocaleString()], ['Compute / month', money(r.compute)], ['Storage / month', money(r.storage)], ['Total / month', money(r.total)], ['Total / year', money(r.annual)], ['Idle share of billed time', Math.round(r.idleShare * 100) + '%', r.idleShare > 0.25 ? 'is-bad' : '']]);
-    $('sf-note').textContent = 'Setting auto-suspend to 1 minute would save about ' + money(r.saving1MinSuspend) + '/month. Suggested monthly resource-monitor quota (110%): ' + r.monitorQuota.toLocaleString() + ' credits. Billing is per second with a 60-second minimum each time a warehouse resumes.';
-  });
-
-  // --- AWS savings ---
-  bind(['aw-rate', 'aw-count', 'aw-hours', 'aw-days', 'aw-disc', 'aw-gb', 'aw-gp2', 'aw-gp3', 'aw-snapgb', 'aw-snapprice'], function () {
-    var r = awsSavings({ rate: val('aw-rate'), count: val('aw-count'), hoursPerDay: val('aw-hours'), daysPerWeek: val('aw-days'), discount: val('aw-disc'), gb: val('aw-gb'), gp2: val('aw-gp2'), gp3: val('aw-gp3'), snapGB: val('aw-snapgb'), snapPrice: val('aw-snapprice') });
-    fill('aw-results', [['24/7 baseline / month', money(r.baseline)], ['Scheduled (' + Math.round(r.scheduledHours) + ' h/mo)', money(r.scheduled)], ['Schedule saves / month', money(r.schedSave) + ' (' + Math.round(r.schedPct) + '%)'], ['Commitment saves / month', money(r.commitSave)], ['gp2 to gp3 saves / month', money(r.storageSave)], ['Snapshot cleanup saves / month', money(r.snapSave)], ['Schedule + storage + snapshots / year', money(r.combinedAnnual), 'is-good']]);
-  });
 
   // --- CIDR ---
   bind(['cd-input', 'cd-split'], function () {
